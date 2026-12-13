@@ -188,6 +188,15 @@ resource "aws_cloudfront_distribution" "site" {
     origin_access_control_id = aws_cloudfront_origin_access_control.site.id
   }
 
+  # Gallery images (uploaded via the admin API) served from the site's own domain:
+  # https://<site_domain>/images/... -> opgd-images-content bucket. Same origin as the
+  # page, so no extra DNS/TLS handshake, and it moves with the domain.
+  origin {
+    domain_name              = aws_s3_bucket.images_content.bucket_regional_domain_name
+    origin_id                = "S3-images"
+    origin_access_control_id = aws_cloudfront_origin_access_control.site.id
+  }
+
   default_cache_behavior {
     target_origin_id       = "S3-site"
     viewer_protocol_policy = "redirect-to-https"
@@ -202,6 +211,19 @@ resource "aws_cloudfront_distribution" "site" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.site_rewrite.arn
     }
+  }
+
+  ordered_cache_behavior {
+    path_pattern           = "/images/*"
+    target_origin_id       = "S3-images"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = false # JPEG/WebP are already compressed
+
+    # AWS managed "CachingOptimized" policy. Image keys are unique per upload and the
+    # objects carry Cache-Control: immutable, so edge + browser cache them for a year.
+    cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
   }
 
   # SPA routing: client-side routes (e.g. /services, /admin) are not S3 objects.

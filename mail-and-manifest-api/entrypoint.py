@@ -27,8 +27,10 @@ server.add_middleware(
     allow_origins=[
         "https://onpointgaragedoors.com",
         "https://www.onpointgaragedoors.com",
+        "https://opgd.trevorlichfield.com",  # interim domain until onpointgaragedoors.com moves over
         "https://main.d2zc31p60frx1d.amplifyapp.com",
-        "http://localhost:5173"
+        "http://localhost:5173",
+        "http://localhost:4173",  # vite preview
     ],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],

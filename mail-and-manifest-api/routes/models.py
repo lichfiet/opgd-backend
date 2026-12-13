@@ -25,7 +25,16 @@ class Image(BaseModel):
     tags: list[str]
     s3_path: str
     description: str
+    # Resized WebP variants (absent on images uploaded before resizing existed,
+    # until they're re-processed via POST /image/{id}/optimize)
+    full_path: Optional[str] = None
+    thumb_path: Optional[str] = None
+    width: Optional[int] = None
+    height: Optional[int] = None
+    # Public URLs: url = best full-size version, thumb_url = small preview
     url: Optional[str] = None
+    thumb_url: Optional[str] = None
+    original_url: Optional[str] = None
 
 class Images(BaseModel):
     images: list[Image]

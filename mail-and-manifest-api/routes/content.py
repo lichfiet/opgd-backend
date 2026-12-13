@@ -7,9 +7,32 @@ from ._router import router
 from .models import Images, Image
 from shared.db.models import ImageItem
 from shared.s3.models import S3Storage
+from shared.images import make_variants, variant_keys
 from security.api_key import verify_api_key
 
 logger = logging.getLogger(__name__)
+
+
+def with_urls(item: dict) -> dict:
+    """Add public URLs: url = resized full version when present, else the original."""
+    original = S3Storage.get_public_url(item["s3_path"])
+    full = item.get("full_path")
+    thumb = item.get("thumb_path")
+    return {
+        **item,
+        "original_url": original,
+        "url": S3Storage.get_public_url(full) if full else original,
+        "thumb_url": S3Storage.get_public_url(thumb) if thumb else None,
+    }
+
+
+def build_variants(original_key: str, data: bytes) -> dict:
+    """Resize, upload full + thumb WebP next to the original, return the DB fields."""
+    v = make_variants(data)
+    full_key, thumb_key = variant_keys(original_key)
+    S3Storage.put_bytes(full_key, v.full, "image/webp")
+    S3Storage.put_bytes(thumb_key, v.thumb, "image/webp")
+    return {"full_path": full_key, "thumb_path": thumb_key, "width": v.width, "height": v.height}
 
 @router.get("/images")
 async def get_images() -> dict:
@@ -23,16 +46,8 @@ async def get_images() -> dict:
         items = ImageItem.get_all_images()
 
         # Add public URLs to each image
-        images_with_urls = []
-        for item in items:
-            image_data = {
-                **item,
-                "url": S3Storage.get_public_url(item["s3_path"])
-            }
-            images_with_urls.append(image_data)
-
         return {
-            "images": images_with_urls
+            "images": [with_urls(item) for item in items]
         }
     except Exception as e:
         logger.error(f"Error fetching images: {str(e)}")
@@ -60,13 +75,11 @@ async def get_image(image_id: str) -> dict:
                 detail="Image not found"
             )
 
-        # Generate public S3 URL
-        url = S3Storage.get_public_url(image_record["s3_path"])
-
+        image = Image(**with_urls(image_record))
         return {
             "status": "success",
-            "image": Image(**image_record),
-            "url": url
+            "image": image,
+            "url": image.url
         }
 
     except HTTPException:
@@ -129,14 +142,21 @@ async def upload_image(
             tags=tag_list
         )
 
-        # Generate public S3 URL for immediate access
-        url = S3Storage.get_public_url(s3_path)
+        # Web-sized versions. If resizing fails (e.g. a format Pillow can't read)
+        # the upload still succeeds and the site serves the original.
+        try:
+            image_record = ImageItem.update_image(
+                image_record["uuid"], extra=build_variants(s3_path, contents)
+            )
+        except Exception as e:
+            logger.error(f"Resize failed for {s3_path}, serving original: {e}")
 
+        image = Image(**with_urls(image_record))
         return {
             "status": "success",
             "message": "Image uploaded successfully",
-            "image": Image(**image_record),
-            "url": url
+            "image": image,
+            "url": image.url
         }
 
     except HTTPException:
@@ -226,8 +246,10 @@ async def delete_image(image_id: str) -> dict:
                 detail="Image not found"
             )
 
-        # Delete from S3
-        S3Storage.delete_image(image_record["s3_path"])
+        # Delete from S3 (original + resized versions)
+        for key in (image_record["s3_path"], image_record.get("full_path"), image_record.get("thumb_path")):
+            if key:
+                S3Storage.delete_image(key)
 
         # Delete from database
         ImageItem.delete_image(image_id)
@@ -244,4 +266,31 @@ async def delete_image(image_id: str) -> dict:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to delete image"
+        )
+
+@router.post("/image/{image_id}/optimize", status_code=status.HTTP_200_OK, dependencies=[Depends(verify_api_key)])
+async def optimize_image(image_id: str) -> dict:
+    """
+    (Re)build the resized versions of an existing image from its original
+    (requires admin authentication). Safe to run repeatedly. The Admin page calls
+    this once per image for older uploads, so each call stays well under the
+    API Gateway 29s limit.
+    """
+    try:
+        record = ImageItem.get_image(image_id)
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+
+        data = S3Storage.get_bytes(record["s3_path"])
+        updated = ImageItem.update_image(image_id, extra=build_variants(record["s3_path"], data))
+        image = Image(**with_urls(updated))
+        return {"status": "success", "image": image, "original_bytes": len(data)}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error optimizing image {image_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to optimize image"
         )

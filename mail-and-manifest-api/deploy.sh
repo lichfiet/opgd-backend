@@ -15,11 +15,18 @@ mkdir -p package
 
 # Install dependencies
 echo "📥 Installing dependencies..."
-pip install -r requirements.txt -t package/ --quiet
+# Lambda runs python3.11 on x86_64 Linux. Install wheels built for that target, not for
+# whatever Python this machine has, or compiled packages (Pillow, pydantic-core) fail to import.
+# (pyenv users: PYENV_VERSION=opgd-backend ./deploy.sh)
+PYTHON="${PYTHON:-python3.11}"
+"$PYTHON" -m pip install -r requirements.txt -t package/ --quiet \
+  --platform manylinux2014_x86_64 --implementation cp --python-version 3.11 \
+  --only-binary=:all: --upgrade
 
 # Copy application code
 echo "📋 Copying application code..."
 cp -r routes shared security entrypoint.py package/
+find package -name "__pycache__" -type d -prune -exec rm -rf {} +
 
 # Create zip file
 echo "🗜️  Creating zip archive..."

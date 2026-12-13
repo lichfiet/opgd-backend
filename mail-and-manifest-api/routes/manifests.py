@@ -5,7 +5,7 @@ from fastapi import HTTPException, status
 from ._router import router
 from .models import Manifest, Image
 from shared.db.models import ImageItem
-from shared.s3.models import S3Storage
+from .content import with_urls
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +31,7 @@ async def get_manifest() -> Manifest:
 
         for item in items:
             # Add public URL to image
-            image_data = dict(item)
-            image_data["url"] = S3Storage.get_public_url(item["s3_path"])
-            image = Image(**image_data)
+            image = Image(**with_urls(item))
             tags = item.get("tags", [])
 
             if "featured" in tags:

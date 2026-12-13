@@ -47,6 +47,21 @@ resource "aws_s3_bucket_policy" "images_content" {
         Resource = "${aws_s3_bucket.images_content.arn}/*"
       },
       {
+        Sid    = "AllowSiteCloudFrontOAC"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.images_content.arn}/*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceArn" = aws_cloudfront_distribution.site.arn
+          }
+        }
+      },
+      # Kept so image URLs already handed out (direct S3) keep working
+      {
         Sid       = "PublicReadGetObject"
         Effect    = "Allow"
         Principal = "*"

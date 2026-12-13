@@ -17,6 +17,9 @@ CLOUDFRONT_DOMAIN = os.getenv("CLOUDFRONT_DOMAIN", None)
 # Initialize S3 client
 s3_client = boto3.client("s3")
 
+# Every key is unique per upload/version, so objects never change: cache forever
+IMMUTABLE = "public, max-age=31536000, immutable"
+
 
 class S3Storage:
     """S3 interface for image storage"""
@@ -49,6 +52,7 @@ class S3Storage:
                 Key=s3_key,
                 Body=file_content,
                 ContentType=content_type,
+                CacheControl=IMMUTABLE,
                 ServerSideEncryption="AES256"
             )
             logger.info(f"Uploaded image to S3: {s3_key}")
@@ -56,6 +60,25 @@ class S3Storage:
         except ClientError as e:
             logger.error(f"Error uploading to S3: {e.response['Error']['Message']}")
             raise
+
+    @staticmethod
+    def put_bytes(s3_key: str, body: bytes, content_type: str) -> str:
+        """Write a derived object (e.g. a resized variant) at an exact key."""
+        s3_client.put_object(
+            Bucket=BUCKET_NAME,
+            Key=s3_key,
+            Body=body,
+            ContentType=content_type,
+            CacheControl=IMMUTABLE,
+            ServerSideEncryption="AES256",
+        )
+        logger.info(f"Wrote {s3_key} ({len(body)} bytes)")
+        return s3_key
+
+    @staticmethod
+    def get_bytes(s3_key: str) -> bytes:
+        """Read an object's content (used to re-process originals)."""
+        return s3_client.get_object(Bucket=BUCKET_NAME, Key=s3_key)["Body"].read()
 
     @staticmethod
     def get_image_url(s3_path: str, expiration: int = 3600) -> str:

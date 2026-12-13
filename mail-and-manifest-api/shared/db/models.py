@@ -131,7 +131,8 @@ class ImageItem:
         image_id: str,
         s3_path: Optional[str] = None,
         description: Optional[str] = None,
-        tags: Optional[list[str]] = None
+        tags: Optional[list[str]] = None,
+        extra: Optional[dict] = None
     ) -> dict:
         """
         Update an image record.
@@ -141,6 +142,7 @@ class ImageItem:
             s3_path: New S3 path (optional)
             description: New description (optional)
             tags: New tags list (optional)
+            extra: Other attributes to set, e.g. variant paths (optional)
 
         Returns:
             dict: Updated image item
@@ -163,6 +165,11 @@ class ImageItem:
             update_expression.append("#t = :t")
             expression_values[":t"] = tags
             expression_names["#t"] = "tags"
+
+        for field, value in (extra or {}).items():
+            update_expression.append(f"#{field} = :{field}")
+            expression_values[f":{field}"] = value
+            expression_names[f"#{field}"] = field
 
         if not update_expression:
             logger.warning(f"No fields to update for image {image_id}")
