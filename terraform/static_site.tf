@@ -150,6 +150,30 @@ resource "aws_cloudfront_origin_access_control" "site" {
   signing_protocol                  = "sigv4"
 }
 
+# Pretty URLs -> prerendered HTML. The web build emits one index.html per route
+# (/services/index.html, /services/garage-door-repair/index.html, ...) with that page's
+# title/meta/canonical, so crawlers and link-preview bots that don't run JS see the
+# right tags. Extensionless paths get /index.html appended; anything that doesn't
+# exist still falls through to the SPA via the 403/404 custom_error_responses below.
+resource "aws_cloudfront_function" "site_rewrite" {
+  name    = "opgd-site-pretty-urls"
+  runtime = "cloudfront-js-2.0"
+  comment = "Rewrite /path to /path/index.html for prerendered routes"
+  publish = true
+  code    = <<-EOT
+    function handler(event) {
+      var req = event.request;
+      var uri = req.uri;
+      if (uri.endsWith('/')) {
+        req.uri = uri + 'index.html';
+      } else if (uri.lastIndexOf('.') < uri.lastIndexOf('/')) {
+        req.uri = uri + '/index.html';
+      }
+      return req;
+    }
+  EOT
+}
+
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
   comment             = "OPGD Web Site"
@@ -173,6 +197,11 @@ resource "aws_cloudfront_distribution" "site" {
 
     # AWS managed "CachingOptimized" policy
     cache_policy_id = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.site_rewrite.arn
+    }
   }
 
   # SPA routing: client-side routes (e.g. /services, /admin) are not S3 objects.
