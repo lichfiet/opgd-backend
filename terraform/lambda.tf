@@ -6,6 +6,10 @@ resource "aws_lambda_function" "api" {
   timeout       = 30
   memory_size   = 512
 
+  # Hard ceiling on parallel runs, so a flood of requests can't run up the bill
+  # or spam the inbox. Extra requests get throttled; the site retries with backoff.
+  reserved_concurrent_executions = var.lambda_max_concurrency
+
   # Dummy zip for initial creation - deploy code using deploy.sh script
   filename         = "${path.module}/lambda_placeholder.zip"
   source_code_hash = filebase64sha256("${path.module}/lambda_placeholder.zip")

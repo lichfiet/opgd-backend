@@ -15,3 +15,6 @@ cloudfront_domain   = ""
 
 # Optional. reCAPTCHA v3 secret from https://www.google.com/recaptcha/admin (leave empty to disable verification).
 recaptcha_secret_key = ""
+
+# Optional: email for the API cost alert (empty = no budget)
+budget_alert_email = ""

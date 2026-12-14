@@ -172,6 +172,8 @@ resource "aws_api_gateway_deployment" "api" {
       aws_api_gateway_integration.lambda_root.id,
       aws_api_gateway_integration_response.proxy_options.id,
       aws_api_gateway_integration_response.root_options.id,
+      aws_api_gateway_gateway_response.cors_4xx.id,
+      aws_api_gateway_gateway_response.cors_5xx.id,
     ]))
   }
 

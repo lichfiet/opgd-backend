@@ -40,3 +40,33 @@ variable "recaptcha_secret_key" {
   default     = ""
   sensitive   = true
 }
+
+variable "lambda_max_concurrency" {
+  description = "Reserved concurrency for the API Lambda (hard cap on parallel runs)"
+  type        = number
+  default     = 4
+}
+
+variable "api_rate_limit" {
+  description = "API Gateway steady-state requests per second for the whole stage"
+  type        = number
+  default     = 10
+}
+
+variable "api_burst_limit" {
+  description = "API Gateway burst size for the whole stage"
+  type        = number
+  default     = 20
+}
+
+variable "budget_alert_email" {
+  description = "Where the API cost alert goes. Empty = no budget."
+  type        = string
+  default     = ""
+}
+
+variable "budget_monthly_usd" {
+  description = "Monthly spend on Lambda + API Gateway + CloudFront that triggers an alert"
+  type        = number
+  default     = 5
+}
